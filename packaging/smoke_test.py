@@ -24,11 +24,75 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 
+def _verify_windowed_null_streams_simulation() -> None:
+    """Simulate PyInstaller console=False (sys.stdout=None, sys.stderr=None, sys.stdin=None)."""
+    import io
+    import logging
+    import app_paths
+
+    orig = (
+        sys.stdout,
+        sys.stderr,
+        sys.__stdout__,
+        sys.__stderr__,
+        sys.stdin,
+        sys.__stdin__,
+        app_paths._RUNTIME_CONFIGURED,
+    )
+    try:
+        sys.stdout = None
+        sys.stderr = None
+        sys.__stdout__ = None
+        sys.__stderr__ = None
+        sys.stdin = None
+        sys.__stdin__ = None
+        app_paths._RUNTIME_CONFIGURED = False
+
+        app_paths.configure_runtime_environment()
+
+        assert sys.stdout is not None and sys.stdout.encoding == "utf-8"
+        assert sys.stderr is not None and sys.stderr.encoding == "utf-8"
+        assert sys.__stdout__ is not None and sys.__stderr__ is not None
+        assert sys.stdin is not None and sys.stdin.read() == ""
+        assert sys.stdout.isatty() is False
+        assert sys.stdout.writable() is True
+
+        # Verify print() with Hebrew + emojis, binary buffer writes, fileno(), and StreamHandler
+        print("⚡ בדיקת מצב חלון ללא קונסולה (console=False) — תקין!")
+        sys.stderr.write("warning line test\n")
+        sys.stdout.buffer.write("בדיקת buffer בינארי\n".encode("utf-8"))
+        sys.stdout.flush()
+
+        try:
+            sys.stdout.fileno()
+            raise AssertionError("Expected io.UnsupportedOperation from fileno()")
+        except io.UnsupportedOperation:
+            pass
+
+        sh = logging.StreamHandler()
+        record = logging.LogRecord("test", logging.INFO, __file__, 1, "StreamHandler ok", (), None)
+        sh.emit(record)
+    finally:
+        (
+            sys.stdout,
+            sys.stderr,
+            sys.__stdout__,
+            sys.__stderr__,
+            sys.stdin,
+            sys.__stdin__,
+            app_paths._RUNTIME_CONFIGURED,
+        ) = orig
+    print("  [PASS] 0. Windowed-mode (sys.stdout=None / sys.stderr=None / sys.stdin=None) verified")
+
+
 def main() -> int:
     tmp_user_dir = tempfile.mkdtemp(prefix="tm_pro_smoke_")
     os.environ["TRADING_MATRIX_DATA_DIR"] = tmp_user_dir
 
     try:
+        print("=== [Smoke 0/3] Simulating PyInstaller Windowed Mode (Null Streams) ===")
+        _verify_windowed_null_streams_simulation()
+
         print("=== [Smoke 1/3] Running Quantitative & Concurrency Integrity Tests ===")
         import test_system_integrity as tsi
 

@@ -15,9 +15,11 @@ is unavailable.
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -33,11 +35,6 @@ from app_paths import (
     get_user_log_dir,
     get_webview_storage_dir,
 )
-
-# Must execute BEFORE importing webview or server modules
-configure_runtime_environment()
-
-from dashboard.server import create_server, find_available_port  # noqa: E402
 
 
 def _show_native_error_dialog(title: str, message: str) -> None:
@@ -57,6 +54,9 @@ def _show_native_error_dialog(title: str, message: str) -> None:
                     "-e",
                     f'display alert "{safe_title}" message "{safe_msg}" as critical',
                 ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 check=False,
             )
             return
@@ -166,16 +166,21 @@ def _run_browser_fallback_controller(app_url: str, owns_server: bool) -> None:
 
 
 def main() -> int:
-    logger = get_logger()
-    force_browser = "--browser" in sys.argv
-    host = "127.0.0.1"
-    preferred_port = 5050
-
     httpd = None
     server_thread: Optional[threading.Thread] = None
     owns_server = False
 
     try:
+        # Must execute inside try-block BEFORE importing server or webview modules
+        configure_runtime_environment()
+        logger = get_logger()
+
+        from dashboard.server import create_server, find_available_port
+
+        force_browser = "--browser" in sys.argv
+        host = "127.0.0.1"
+        preferred_port = 5050
+
         if _probe_existing_instance(host, preferred_port):
             port = preferred_port
             logger.info("Reusing existing Trading Matrix Pro server on %s:%d", host, port)
@@ -213,8 +218,10 @@ def main() -> int:
                 min_size=(1024, 680),
                 background_color="#0a0d14",
                 text_select=True,
+                zoomable=True,
             )
-            webview.start(private_mode=False, storage_path=storage_dir)
+            preferred_gui = "edgechromium" if sys.platform == "win32" else None
+            webview.start(gui=preferred_gui, private_mode=False, storage_path=storage_dir)
         except Exception as webview_err:
             logger.warning(
                 "Native WebView unavailable (%s); falling back to system browser.",
@@ -225,8 +232,17 @@ def main() -> int:
         return 0
 
     except Exception as exc:
-        logger.error("Fatal startup error:\n%s", traceback.format_exc())
-        log_path = os.path.join(get_user_log_dir(), "trading_matrix.log")
+        tb_text = traceback.format_exc()
+        log_path = os.path.join(tempfile.gettempdir(), "trading_matrix_crash.log")
+        try:
+            log_path = os.path.join(get_user_log_dir(), "trading_matrix.log")
+            get_logger().error("Fatal startup error:\n%s", tb_text)
+        except Exception:
+            try:
+                with open(log_path, "a", encoding="utf-8") as f:
+                    f.write(tb_text + "\n")
+            except Exception:
+                pass
         _show_native_error_dialog(
             f"{APP_NAME} — Startup Error",
             f"Could not start {APP_NAME}:\n{exc}\n\nLog file:\n{log_path}",
@@ -244,4 +260,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     sys.exit(main())

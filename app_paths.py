@@ -263,28 +263,124 @@ def atomic_write_json(filepath: str, data: Any) -> None:
                     pass
 
 
-class _LogStreamWriter(io.TextIOBase):
-    """Safe file-like stream redirecting print()/stderr writes in GUI-less windowed builds."""
+class _BinaryLogBuffer:
+    """Binary buffer shim for sys.stdout.buffer / sys.stderr.buffer in GUI builds."""
 
-    def __init__(self, logger: logging.Logger, level: int):
-        super().__init__()
-        self._logger = logger
-        self._level = level
-        self.encoding = "utf-8"
+    def __init__(self, text_writer: "_LogStreamWriter"):
+        self._text_writer = text_writer
 
-    def write(self, message: str) -> int:
-        if not message:
+    def write(self, data: bytes | bytearray | memoryview) -> int:
+        if not data:
             return 0
-        text = str(message).rstrip()
-        if text:
-            self._logger.log(self._level, text)
-        return len(message)
+        raw = bytes(data)
+        self._text_writer.write(raw.decode("utf-8", errors="replace"))
+        return len(raw)
 
     def flush(self) -> None:
         pass
 
+    def close(self) -> None:
+        pass
+
     def isatty(self) -> bool:
         return False
+
+    def writable(self) -> bool:
+        return True
+
+    def readable(self) -> bool:
+        return False
+
+    def seekable(self) -> bool:
+        return False
+
+    def fileno(self) -> int:
+        raise io.UnsupportedOperation("fileno")
+
+
+class _LogStreamWriter:
+    """
+    Safe UTF-8 file-like stream redirecting print()/stdout/stderr writes in GUI-less
+    windowed builds (PyInstaller console=False, where sys.stdout/sys.stderr are None).
+
+    Does NOT inherit from io.TextIOBase (whose C 'encoding' attribute on _io._TextIOBase
+    is read-only), while implementing the full text stream interface expected by stdlib
+    and third-party libraries (http.server, logging, warnings, traceback, tqdm, pandas,
+    yfinance, and pywebview/pythonnet).
+    """
+
+    def __init__(self, logger: logging.Logger, level: int, name: str = "<log>"):
+        self._logger = logger
+        self._level = level
+        self._name = name
+        self._buffer = _BinaryLogBuffer(self)
+
+    @property
+    def encoding(self) -> str:
+        return "utf-8"
+
+    @property
+    def errors(self) -> str:
+        return "replace"
+
+    @property
+    def closed(self) -> bool:
+        return False
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "w"
+
+    @property
+    def buffer(self) -> _BinaryLogBuffer:
+        return self._buffer
+
+    def write(self, message: str | bytes | bytearray) -> int:
+        if not message:
+            return 0
+        if isinstance(message, (bytes, bytearray)):
+            text_raw = bytes(message).decode("utf-8", errors="replace")
+            length = len(message)
+        else:
+            text_raw = str(message)
+            length = len(text_raw)
+        text = text_raw.rstrip("\r\n")
+        if text.strip():
+            try:
+                self._logger.log(self._level, text)
+            except Exception:
+                pass
+        return length
+
+    def writelines(self, lines) -> None:
+        for line in lines:
+            self.write(line)
+
+    def flush(self) -> None:
+        pass
+
+    def close(self) -> None:
+        # Never allow third-party libraries to close process-wide stdout/stderr
+        pass
+
+    def isatty(self) -> bool:
+        return False
+
+    def writable(self) -> bool:
+        return True
+
+    def readable(self) -> bool:
+        return False
+
+    def seekable(self) -> bool:
+        return False
+
+    def fileno(self) -> int:
+        raise io.UnsupportedOperation("fileno")
 
 
 def get_logger() -> logging.Logger:
@@ -314,17 +410,61 @@ def get_logger() -> logging.Logger:
     return logger
 
 
+def _ensure_safe_standard_streams(logger: logging.Logger) -> None:
+    """
+    Ensure sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__, sys.stdin, and
+    sys.__stdin__ are valid non-None UTF-8 streams. Critical for PyInstaller
+    windowed builds (console=False) on Windows and macOS .app bundles.
+    """
+    for stream_name, level in (("stdout", logging.INFO), ("stderr", logging.WARNING)):
+        stream = getattr(sys, stream_name, None)
+        if stream is None or not hasattr(stream, "write"):
+            setattr(sys, stream_name, _LogStreamWriter(logger, level, f"<{stream_name}>"))
+        elif hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+    if getattr(sys, "__stdout__", None) is None or not hasattr(sys.__stdout__, "write"):
+        sys.__stdout__ = sys.stdout
+    if getattr(sys, "__stderr__", None) is None or not hasattr(sys.__stderr__, "write"):
+        sys.__stderr__ = sys.stderr
+
+    if getattr(sys, "stdin", None) is None or not hasattr(sys.stdin, "read"):
+        sys.stdin = io.StringIO("")
+    if getattr(sys, "__stdin__", None) is None or not hasattr(sys.__stdin__, "read"):
+        sys.__stdin__ = sys.stdin
+
+    # Repair any pre-existing logging.StreamHandler initialized while sys.stderr was None
+    for handler in list(logging.root.handlers):
+        if isinstance(handler, logging.StreamHandler) and getattr(handler, "stream", None) is None:
+            handler.stream = sys.stderr
+
+
 def configure_runtime_environment() -> None:
     """
     Idempotent startup initializer for Windows & macOS:
-    - Configures UTF-8 stdout/stderr or redirects None streams in GUI builds to rotating log file.
+    - Configures UTF-8 stdout/stderr/stdin or redirects None streams in GUI builds to rotating log file.
+    - Ensures a writable working directory when launched from Finder (cwd='/') or Program Files.
     - Directs Edge WebView2 user data folder to writable %LOCALAPPDATA% on Windows.
     - Directs yfinance SQLite timezone cache to writable OS cache directory.
     """
     global _RUNTIME_CONFIGURED
+
+    logger = get_logger()
+    _ensure_safe_standard_streams(logger)
+
     if _RUNTIME_CONFIGURED:
         return
     _RUNTIME_CONFIGURED = True
+
+    if is_frozen():
+        logging.raiseExceptions = False
+        try:
+            os.chdir(get_user_data_dir())
+        except Exception:
+            pass
 
     os.environ.setdefault("PYTHONUTF8", "1")
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
@@ -334,19 +474,6 @@ def configure_runtime_environment() -> None:
             os.environ.setdefault("WEBVIEW2_USER_DATA_FOLDER", get_webview_storage_dir())
         except Exception:
             pass
-
-    logger = get_logger()
-
-    # Guard stdout / stderr for windowed .exe builds (where streams are None) and legacy Windows codepages
-    for stream_name, level in (("stdout", logging.INFO), ("stderr", logging.WARNING)):
-        stream = getattr(sys, stream_name, None)
-        if stream is None:
-            setattr(sys, stream_name, _LogStreamWriter(logger, level))
-        elif hasattr(stream, "reconfigure"):
-            try:
-                stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
 
     # Configure certifi SSL environment defaults for requests / curl_cffi / urllib
     try:
