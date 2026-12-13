@@ -1,0 +1,22 @@
+* text=auto
+
+# Shell scripts & Python files must always use LF (prevents $'\r' failures on macOS/Linux)
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
+*.spec text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Windows batch, PowerShell, and Inno Setup scripts use CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+
+# Binary assets
+*.ico binary
+*.icns binary
+*.png binary
+*.pdf binary
+*.pages binary

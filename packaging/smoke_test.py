@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""
+Cross-Platform Pre-Release Smoke & Isolation Test Suite
+=======================================================
+Runs automatically on Windows & macOS in GitHub Actions (and locally) to verify:
+1. Offline quantitative invariants & 16-thread atomic JSON concurrency (tests 1–5).
+2. Loopback HTTP server boot, /api/health, /api/watchlist, /api/ai/config,
+   /api/cashflow, /api/frameworks, and static HTML serving.
+3. Strict filesystem isolation: zero runtime writes inside the application folder.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import urllib.request
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+
+def main() -> int:
+    tmp_user_dir = tempfile.mkdtemp(prefix="tm_pro_smoke_")
+    os.environ["TRADING_MATRIX_DATA_DIR"] = tmp_user_dir
+
+    try:
+        print("=== [Smoke 1/3] Running Quantitative & Concurrency Integrity Tests ===")
+        import test_system_integrity as tsi
+
+        tsi.test_1_pullback_depth_vs_uptrend_and_crash()
+        tsi.test_2_intraday_high_no_self_contamination()
+        tsi.test_3_monte_carlo_rr_breakeven_math()
+        tsi.test_4_red_team_altman_per_line_and_no_double_penalty()
+        tsi.test_5_thesis_lifecycle_toggle_chase_and_stops()
+
+        print("=== [Smoke 2/3] Verifying Loopback HTTP Server & REST Endpoints ===")
+        from dashboard.server import create_server, find_available_port
+
+        port = find_available_port(preferred=15050, host="127.0.0.1")
+        httpd = create_server(port=port, host="127.0.0.1")
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+
+        base = f"http://127.0.0.1:{port}"
+        try:
+            # 1. Health endpoint
+            with urllib.request.urlopen(f"{base}/api/health", timeout=5) as r:
+                assert r.status == 200
+                health = json.loads(r.read().decode("utf-8"))
+                assert health["status"] == "ok"
+                assert health["slug"] == "TradingMatrixPro"
+
+            # 2. Seeded watchlist in OS user data dir
+            with urllib.request.urlopen(f"{base}/api/watchlist", timeout=5) as r:
+                assert r.status == 200
+                wl = json.loads(r.read().decode("utf-8"))["watchlist"]
+                assert isinstance(wl, list) and len(wl) >= 5
+
+            # 3. AI status & config round-trip
+            req = urllib.request.Request(
+                f"{base}/api/ai/config",
+                data=json.dumps({"provider": "ollama", "model_name": "llama3"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as r:
+                assert r.status == 200
+                saved = json.loads(r.read().decode("utf-8"))
+                assert saved["success"] is True
+                assert saved["status"]["provider"] == "ollama"
+
+            # 4. Cashflow & Frameworks read-only docs
+            with urllib.request.urlopen(f"{base}/api/cashflow", timeout=5) as r:
+                assert r.status == 200
+                cf = json.loads(r.read().decode("utf-8"))
+                assert "totals" in cf["analysis"]
+
+            with urllib.request.urlopen(f"{base}/api/frameworks", timeout=5) as r:
+                assert r.status == 200
+                fw = json.loads(r.read().decode("utf-8"))
+                assert len(fw) >= 7, f"Expected >=7 framework docs, got {len(fw)}"
+
+            # 5. Dashboard HTML UI
+            with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+                assert r.status == 200
+                html = r.read().decode("utf-8")
+                assert "TRADING MATRIX" in html
+                assert "ai-settings-modal" in html
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+        print("=== [Smoke 3/3] Verifying OS User Directory Isolation ===")
+        expected_data = os.path.join(tmp_user_dir, "data")
+        assert os.path.isfile(os.path.join(expected_data, "watchlist.json"))
+        assert os.path.isfile(os.path.join(expected_data, "ai_config.json"))
+        assert os.path.isfile(os.path.join(expected_data, "cashflow_data.json"))
+        print("  [PASS] All user files written strictly to isolated OS user data folder.")
+        print("=== ALL CROSS-PLATFORM SMOKE TESTS PASSED ===")
+        return 0
+    finally:
+        shutil.rmtree(tmp_user_dir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

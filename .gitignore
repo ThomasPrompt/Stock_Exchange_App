@@ -1,0 +1,24 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.build-venv/
+venv/
+ENV/
+
+# PyInstaller & Installer Outputs
+build/
+dist/
+
+# Vendored Pre-Build JS Asset (downloaded automatically at build time)
+dashboard/lightweight-charts.standalone.production.js
+
+# Runtime Caches (stored in OS user dirs; ignored if ever created in source)
+dashboard/*_cache.json
+dashboard/cashflow_data.json
+*.log
+
+# OS Metadata
+.DS_Store
+Thumbs.db

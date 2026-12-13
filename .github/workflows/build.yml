@@ -1,0 +1,150 @@
+name: Build Cross-Platform Installers
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows Installer (.exe x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (x64)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+          cache: "pip"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Install dependencies & run cross-platform smoke tests
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip wheel
+          python -m pip install -r requirements.txt "pyinstaller>=6.10.0"
+          python packaging/smoke_test.py
+
+      - name: Build Windows Installer (.exe)
+        shell: pwsh
+        run: |
+          python packaging/fetch_vendor_assets.py
+          python -m PyInstaller --clean --noconfirm TradingMatrixPro.spec
+          New-Item -ItemType Directory -Force -Path "dist\installers" | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "packaging\windows\installer.iss"
+          Get-ChildItem "dist\installers"
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradingMatrixPro-Windows-x64-Installer
+          path: dist/installers/TradingMatrixPro-Setup-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  build-macos:
+    name: macOS Installer (.dmg ${{ matrix.label }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: AppleSilicon-arm64
+            python_arch: arm64
+            arch_prefix: ""
+          - label: Intel-x86_64
+            python_arch: x64
+            arch_prefix: "arch -x86_64"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure Rosetta 2 is available for Intel x86_64 build
+        if: matrix.python_arch == 'x64'
+        run: |
+          if ! /usr/bin/pgrep -q oahd; then
+            sudo softwareupdate --install-rosetta --agree-to-license || true
+          fi
+
+      - name: Set up Python 3.12 (${{ matrix.label }})
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.python_arch }}
+
+      - name: Install create-dmg
+        run: |
+          brew install create-dmg || true
+
+      - name: Build & Smoke-Test macOS .app and .dmg (${{ matrix.label }})
+        env:
+          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          PY_EXE="$(which python)"
+          ${{ matrix.arch_prefix }} "$PY_EXE" -m venv .build-venv
+          ${{ matrix.arch_prefix }} ./.build-venv/bin/python -m pip install --upgrade pip wheel
+          ${{ matrix.arch_prefix }} ./.build-venv/bin/python -m pip install -r requirements.txt "pyinstaller>=6.10.0"
+          ${{ matrix.arch_prefix }} ./.build-venv/bin/python packaging/smoke_test.py
+          chmod +x packaging/macos/build_macos.sh
+          PYTHON_BIN="./.build-venv/bin/python" ${{ matrix.arch_prefix }} bash packaging/macos/build_macos.sh
+
+      - name: Upload macOS DMG Artifact (${{ matrix.label }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradingMatrixPro-macOS-${{ matrix.label }}-Installer
+          path: dist/installers/TradingMatrixPro-macOS-${{ matrix.label }}.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all built installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release & Attach Installers
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/TradingMatrixPro-Setup-Windows-x64.exe
+            release-assets/TradingMatrixPro-macOS-AppleSilicon-arm64.dmg
+            release-assets/TradingMatrixPro-macOS-Intel-x86_64.dmg
+            release-assets/SHA256SUMS.txt
+          generate_release_notes: true
+          draft: false
+          prerelease: false

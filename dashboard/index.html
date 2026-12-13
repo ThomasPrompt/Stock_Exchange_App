@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trading Matrix Pro | מערכת מעקב ואנליזה מרובת-סוכנים</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=v30">
+  <script src="sortable.min.js?v=v15"></script>
+  <script src="lightweight-charts.standalone.production.js"></script>
+  <script>window.LightweightCharts || document.write('<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"><\/script>');</script>
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+  <!-- Header / Navigation -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="logo-area">
+        <div class="logo-icon">⚡</div>
+        <div class="logo-text">
+          <h1>TRADING MATRIX <span class="badge-pro">PRO</span></h1>
+          <p class="subtitle">Multi-Agent Equity Research & Quantitative Framework</p>
+        </div>
+      </div>
+      <nav class="nav-tabs">
+        <button id="tab-btn-watchlist" class="tab-btn active" onclick="switchTab('watchlist')">
+          <span class="icon">📌</span> לוח מעקב מניות
+        </button>
+        <button id="tab-btn-scanner" class="tab-btn" onclick="switchTab('scanner')">
+          <span class="icon">📡</span> סורק שוק & טום לי
+        </button>
+        <button id="tab-btn-analyze" class="tab-btn" onclick="switchTab('analyze')">
+          <span class="icon">🔍</span> אנליזה מפורטת
+        </button>
+        <button id="tab-btn-frameworks" class="tab-btn" onclick="switchTab('frameworks')">
+          <span class="icon">📚</span> ספריית חוקי המסחר
+        </button>
+      </nav>
+      <div class="header-right-controls">
+        <button type="button" class="header-browser-btn hidden" id="btn-open-external-browser" onclick="openInSystemBrowser()" title="פתח את לוח הבקרה גם בדפדפן ברירת המחדל שלך">
+          🌐 דפדפן
+        </button>
+        <button type="button" class="header-engine-status header-engine-btn" id="header-engine-badge" onclick="openAISettingsModal()" title="לחץ להגדרת מנוע AI אישי (OpenAI / Claude / Gemini / Ollama) או עבודה עצמאית חינם">
+          <span class="engine-pulse-dot"></span>
+          <span id="engine-status-text">⚡ מנוע: עצמאי (ללא תלות)</span>
+          <span class="engine-gear-icon">⚙️</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- TAB 1: WATCHLIST CARDS HUB (המסך הראשי של הכרטיסיות) -->
+    <section id="tab-watchlist" class="tab-content active">
+      <div class="watchlist-controls-card">
+        <div class="watchlist-title-area">
+          <h2>📌 מניות במעקב פעיל <span id="watchlist-count-badge" class="sb-pill sb-base" style="margin-right: 0.45rem; font-size: 0.78rem; vertical-align: middle;"></span></h2>
+          <p>כל מניה נסרקת בו-זמנית ע"י 7 סוכנים מומחים (מינרוויני, מיכוש, בולקובסקי, קולמאגי, פונדמנטלי, קטליזטורים והצוות האדום)</p>
+        </div>
+
+        <div class="watchlist-actions">
+          <div id="add-ticker-box" class="add-ticker-form">
+            <input type="text" id="add-ticker-input" placeholder="הזן סימול להוספה (למשל: GOOGL, COIN, TSLA)..." autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();handleAddTicker(event);}">
+            <button type="button" id="btn-add-ticker" onclick="handleAddTicker(event)" class="btn-primary">
+              <span>+ הוסף למעקב</span>
+            </button>
+          </div>
+          <button class="btn-secondary" onclick="loadWatchlistCards(true)">
+            <span>🔄 רענן את כל הכרטיסיות</span>
+          </button>
+        </div>
+
+        <!-- Watchlist Sort & View Controls -->
+        <div class="watchlist-sort-toolbar">
+          <div class="sort-toolbar-label">
+            <span>⚡ מיון וסידור כרטיסיות:</span>
+          </div>
+          <div class="sort-pills-container">
+            <button class="sort-pill active" id="sort-pill-custom" onclick="applyWatchlistSort('custom')" title="גרירה חופשית ומותאמת אישית של כרטיסיות">
+              <span class="sort-icon">✋</span>
+              <span>סדר אישי (גרירה חופשית)</span>
+            </button>
+            <button class="sort-pill" id="sort-pill-profit" onclick="applyWatchlistSort('profit')" title="מיין לפי פוטנציאל הרווח הגבוה ביותר (TP2) - מניות עם מקום למהלך חזק">
+              <span class="sort-icon">🚀</span>
+              <span>פוטנציאל רווח (גבוה לנמוך)</span>
+            </button>
+            <button class="sort-pill" id="sort-pill-recommended" onclick="applyWatchlistSort('recommended')" title="מיין לפי הציון והקונצנזוס הגבוה ביותר (ירוקים תחילה)">
+              <span class="sort-icon">⭐</span>
+              <span>המומלצים ביותר</span>
+            </button>
+            <button class="sort-pill" id="sort-pill-pivot" onclick="applyWatchlistSort('pivot')" title="מיין לפי הקרבה הגדולה ביותר לנקודת הפריצה / שיא">
+              <span class="sort-icon">🎯</span>
+              <span>קרובים לפריצה</span>
+            </button>
+            <button class="sort-pill" id="sort-pill-rvol" onclick="applyWatchlistSort('rvol')" title="מיין לפי עוצמת מחזור המסחר היחסי (RVOL)">
+              <span class="sort-icon">📊</span>
+              <span>מחזור חריג (RVOL)</span>
+            </button>
+            <button class="sort-pill" id="sort-pill-alpha" onclick="applyWatchlistSort('alpha')" title="מיון אלפביתי לפי סימול">
+              <span class="sort-icon">🔤</span>
+              <span>א' - ת' (סימול)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Watchlist Cards Grid -->
+      <div id="watchlist-loading" class="loading-container">
+        <div class="radar-spinner"></div>
+        <h3>טוען את כרטיסיות המעקב ומריץ אנליזת סוכנים...</h3>
+      </div>
+
+      <div id="watchlist-cards-grid" class="watchlist-cards-grid hidden">
+        <!-- Dynamically rendered stock cards -->
+      </div>
+    </section>
+
+    <!-- TAB: SMART SCANNER & MASTER TRADER CUES (סורק שוק חכם וקולות המאסטרים) -->
+    <section id="tab-scanner" class="tab-content">
+      <!-- Tom Lee & Master Cues Hero Card -->
+      <div class="cues-hero-card">
+        <div class="cues-header">
+          <div class="guru-profile">
+            <div class="guru-avatar">🎯</div>
+            <div>
+              <div class="guru-tag">מוביל דעה וסנטימנט מוסדי</div>
+              <h2 id="cues-guru-name">טום לי (Tom Lee - Fundstrat Global Advisors)</h2>
+              <p class="guru-sub">קול המאקרו והאסטרטגיה הבולט בוול-סטריט | מודל "Granny Shots" & מפת חשיפה מוסדית</p>
+            </div>
+          </div>
+          <div class="cues-posture-badge" id="cues-stance-badge">
+            <span class="pulse-dot"></span>
+            <span id="cues-stance-text">BULLISH (שוורי חזק)</span>
+          </div>
+        </div>
+
+        <div class="cues-metrics-grid">
+          <div class="cues-metric-box">
+            <span class="cues-label">יעד S&P 500 לסוף שנה</span>
+            <span class="cues-val highlight-green" id="cues-sp-target">5,700 - 6,000+</span>
+            <span class="cues-note">מנוע AI, רווחיות מגה-קאפ והרחבת השוק</span>
+          </div>
+          <div class="cues-metric-box">
+            <span class="cues-label">מד חשיפת שוק מארק מינרוויני</span>
+            <span class="cues-val highlight-blue" id="cues-minervini-posture">60% - 80% Long</span>
+            <span class="cues-note">שוק במגמת עלייה מאושרת מעל ממוצע 50</span>
+          </div>
+          <div class="cues-metric-box">
+            <span class="cues-label">סנטימנט מומנטום קולמאגי</span>
+            <span class="cues-val highlight-orange" id="cues-qulla-sentiment">High Alpha Wave</span>
+            <span class="cues-note">פוקוס על מניות שפורצות מבסיסים צפופים</span>
+          </div>
+          <div class="cues-metric-box">
+            <span class="cues-label">גלאי תחתית שוק (O'Neil FTD Detector)</span>
+            <span class="cues-val highlight-green" id="cues-ftd-badge">🟢 מגמה עולה פעילה</span>
+            <span class="cues-note" id="cues-ftd-note">בדיקת Follow-Through Day (זינוק >=1.25% מיום 4 לניסיון ראלי)</span>
+          </div>
+          <div class="cues-metric-box">
+            <span class="cues-label">גלאי פסגת שוק (Market Top Detector)</span>
+            <span class="cues-val highlight-blue" id="cues-top-badge">🟢 סיכון פסגה נמוך</span>
+            <span class="cues-note" id="cues-top-note">משקלל צבר ימי הפצה, סטיילינג, VIX וסטייה בנאסד"ק</span>
+          </div>
+        </div>
+
+        <div class="cues-thesis-box">
+          <h4>💡 תזת המאקרו של טום לי (Key Institutional Thesis):</h4>
+          <p id="cues-thesis-text">טוען נתונים...</p>
+        </div>
+
+        <!-- Granny Shots Core Institutional List -->
+        <div class="granny-shots-area">
+          <div class="granny-title-bar">
+            <h4>🏆 מניות ליבה מוסדיות (Tom Lee's Granny Shots Basket):</h4>
+            <span class="granny-sub-badge">מניות עם חפיפה של לפחות 2 תזות השקעה מובילות</span>
+          </div>
+          <div class="granny-chips-grid" id="cues-granny-chips">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Scanner Controls & Filter Explanation -->
+      <div class="scanner-controls-card">
+        <div class="scanner-controls-header">
+          <div>
+            <h3>📡 סורק מניות Big & Mid Cap – פריצות איכות ומומנטום</h3>
+            <p>סריקה מבוקרת וחסכונית במשאבים (Batch Engine) | נסרקו מניות בעלות שווי מעל 2B$ ונפח מסחר יומי מעל 1M מניות</p>
+          </div>
+          <div class="scanner-btn-group">
+            <span class="scan-time-badge" id="scan-last-updated">עודכן: בדיקה...</span>
+            <button class="btn-primary" id="btn-run-scan" onclick="loadScannerResults(true)">
+              <span id="scan-btn-icon">⚡</span>
+              <span id="scan-btn-text">רענן סריקה יומית עכשיו</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Criteria Pills -->
+        <div class="criteria-pills-row">
+          <span class="criteria-pill">✅ מעל ממוצע 150 (עוגן מיכוש)</span>
+          <span class="criteria-pill">✅ כיווץ תנודתיות VCP (מינרוויני)</span>
+          <span class="criteria-pill">✅ קרובות לשיא 52 שבועות (עד 15%)</span>
+          <span class="criteria-pill">🚀 ניקוד 5-פקטורים למנצחות דוחות (PEAD)</span>
+          <span class="criteria-pill">🛡️ ללא שריפת API (קאש חכם)</span>
+        </div>
+
+        <!-- Interactive Scanner Category Filter Bar -->
+        <div class="scanner-filter-tabs" style="display:flex; gap:0.55rem; flex-wrap:wrap; margin-top:0.85rem; padding-top:0.85rem; border-top:1px solid rgba(148,163,184,0.15);">
+          <button class="wealth-btn-secondary active" id="scan-filter-all" onclick="setScannerFilter('all')">📡 כל המועמדות</button>
+          <button class="wealth-btn-secondary" id="scan-filter-pead" onclick="setScannerFilter('pead')">🚀 מנצחות דוחות (PEAD / הגאפ המוסדי)</button>
+          <button class="wealth-btn-secondary" id="scan-filter-vcp" onclick="setScannerFilter('vcp')">🎯 תבניות VCP & ייבוש מוכרים (VDU)</button>
+          <button class="wealth-btn-secondary" id="scan-filter-granny" onclick="setScannerFilter('granny')">⭐ מניות ליבה טום לי (Granny Shots)</button>
+        </div>
+      </div>
+
+      <!-- Scanner Loading -->
+      <div id="scanner-loading" class="loading-container hidden">
+        <div class="radar-spinner"></div>
+        <h3>מבצע סריקת Batch של 40+ מניות מובילות...</h3>
+        <p>מחשב תבניות VCP, מרחק מממוצע 150 SMA וציוני סוכנים</p>
+      </div>
+
+      <!-- Scanner Candidates Grid -->
+      <div id="scanner-grid" class="scanner-grid">
+        <!-- Dynamically populated candidate cards -->
+      </div>
+    </section>
+
+    <!-- TAB 2: SINGLE STOCK DEEP-DIVE ANALYZER -->
+    <section id="tab-analyze" class="tab-content">
+      <!-- Back to Watchlist Button & Search Bar -->
+      <div class="analyze-top-bar">
+        <button class="btn-back-watchlist" onclick="switchTab('watchlist')">
+          <span>⬅️ חזרה לכל כרטיסיות המעקב</span>
+        </button>
+      </div>
+
+      <div class="search-panel">
+        <form id="search-form" onsubmit="handleSearch(event)" class="search-form">
+          <div class="input-wrapper">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="ticker-input" placeholder="הזן סימול מניה (למשל: NVDA, PLTR, AMD, MSFT)..." autocomplete="off" spellcheck="false" value="NVDA">
+          </div>
+          <button type="submit" id="btn-run-analysis" class="btn-primary">
+            <span>בצע אנליזת סוכנים</span>
+            <div class="btn-loader" id="search-loader"></div>
+          </button>
+        </form>
+
+        <div class="quick-tickers">
+          <span class="quick-label">קיצורי דרך:</span>
+          <button class="quick-chip" onclick="quickAnalyze('NVDA')">NVDA</button>
+          <button class="quick-chip" onclick="quickAnalyze('PLTR')">PLTR</button>
+          <button class="quick-chip" onclick="quickAnalyze('AMD')">AMD</button>
+          <button class="quick-chip" onclick="quickAnalyze('MSFT')">MSFT</button>
+          <button class="quick-chip" onclick="quickAnalyze('AAPL')">AAPL</button>
+          <button class="quick-chip" onclick="quickAnalyze('TSLA')">TSLA</button>
+          <button class="quick-chip" onclick="quickAnalyze('META')">META</button>
+        </div>
+      </div>
+
+      <!-- Loading State -->
+      <div id="loading-container" class="loading-container hidden">
+        <div class="radar-spinner"></div>
+        <h3>מפעיל 5 סוכני מחקר מומחים ומושך נתוני שוק חיים...</h3>
+        <p>מעבד כללי Trend Template, עוגן SMA 150, מודל בולקובסקי, וביקורת פונדמנטלית</p>
+      </div>
+
+      <!-- Error State -->
+      <div id="error-container" class="error-container hidden">
+        <div class="error-icon">⚠️</div>
+        <h3 id="error-title">שגיאה באנליזה</h3>
+        <p id="error-desc"></p>
+      </div>
+
+      <!-- Analysis Results -->
+      <div id="results-container" class="results-container">
+        <!-- Quick Navigation Jump Bar -->
+        <div class="analyze-jump-bar" id="analyze-jump-bar">
+          <span class="jump-bar-label">ניווט מהיר באנליזה:</span>
+          <a href="#hero-card" class="jump-pill">🎯 החלטת סוכן-על</a>
+          <a href="#thesis-tracker-card" class="jump-pill">🧭 מעקב תזה</a>
+          <a href="#chart-levels-container" class="jump-pill">📈 גרף והיסטוריה</a>
+          <a href="#monte-carlo-card" class="jump-pill">🎰 מונטה קרלו ו-Backtest</a>
+          <a href="#position-sizing-card" class="jump-pill">💼 תקציב ונטו אחרי מס</a>
+          <a href="#agents-grid" class="jump-pill">🔍 דוחות 6 הסוכנים</a>
+        </div>
+
+        <!-- Hero Header: Master Decision & Live Price -->
+        <div class="hero-decision-card" id="hero-card">
+          <div class="hero-left">
+            <div class="ticker-header">
+              <span class="hero-ticker" id="res-ticker">NVDA</span>
+              <span class="hero-price" id="res-price">$0.00</span>
+              <span class="hero-time" id="res-time">--:--:--</span>
+            </div>
+            <div class="decision-badge-container">
+              <div class="action-badge" id="res-action-badge">
+                <span class="badge-indicator" id="res-badge-dot">●</span>
+                <span id="res-action-text">טוען נתונים...</span>
+              </div>
+              <div class="consensus-tag" id="res-consensus">0/5 סוכנים</div>
+            </div>
+            <!-- Transparent Score Breakdown Bar -->
+            <div id="res-score-breakdown" class="score-breakdown-bar hidden"></div>
+          </div>
+
+          <div class="hero-right">
+            <div class="score-dial">
+              <div class="score-circle">
+                <span class="score-val" id="res-score">0.0</span>
+                <span class="score-max">/10</span>
+              </div>
+              <span class="score-label">ציון משוקלל סוכן-על <span class="tooltip-q" tabindex="0" data-tip="מתחיל משקלול 6 הסוכנים ומקבל בונוס או קנס שקופים עבור משטר שוק, עומק בסיס, פוטנציאל רווח, מונטה קרלו ו-Backtest היסטורי.">?</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Action Alert Banner (High Institutional Priority) -->
+        <div id="analysis-action-alert-container" class="analysis-alert-wrapper hidden">
+          <div id="analysis-action-alert" class="analysis-action-alert-card">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Trade Thesis Lifecycle & Historical Journal Tracker -->
+        <div class="thesis-tracker-card" id="thesis-tracker-card">
+          <div class="thesis-header">
+            <div class="thesis-title-area">
+              <span class="thesis-icon">🧭</span>
+              <div>
+                <h4>מעקב מחזור חיי תזה (Thesis Lifecycle & Benchmark Tracker)</h4>
+                <p class="thesis-subtitle" id="thesis-subtitle">השוואת מצב נוכחי מול יום הזיהוי הראשון למניעת "הזזת עמודי שער"</p>
+              </div>
+            </div>
+            <div class="thesis-actions-top">
+              <label class="thesis-order-toggle-pill" id="analysis-order-toggle-wrap" title="סמן רק אם העברת בפועל הוראת קנייה ב-TradingView/ברוקר">
+                <span class="order-switch">
+                  <input type="checkbox" id="analysis-order-toggle" onchange="toggleBrokerOrder(currentTicker, this.checked, event)" />
+                  <span class="order-slider"></span>
+                </span>
+                <span class="thesis-order-toggle-label" id="analysis-order-toggle-label">👀 מעקב / המלצה (ללא הוראה)</span>
+              </label>
+              <span class="lifecycle-badge badge-amber" id="thesis-lifecycle-badge">⏳ בהמתנה לפריצה</span>
+              <button class="btn-reset-thesis" onclick="editCurrentThesisLevels()" title="התאם ידנית את שער הכניסה / סטופ אם הזנת שער ספציפי ב-TradingView">
+                <span>✏️ ערוך שערים</span>
+              </button>
+              <button class="btn-reset-thesis" onclick="resetCurrentThesis()" title="אפס את הזיכרון ובצע ניתוח חדש מאפס לפי הנתונים העדכניים של היום">
+                <span>🔄 ניתוח מאפס</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="thesis-kpis-grid">
+            <div class="thesis-kpi">
+              <span class="kpi-lbl">תאריך פתיחת התזה</span>
+              <span class="kpi-val" id="th-date">--</span>
+              <span class="kpi-sub" id="th-days-active">יום 0 במעקב</span>
+            </div>
+            <div class="thesis-kpi">
+              <span class="kpi-lbl">מחיר ייחוס (Baseline)</span>
+              <span class="kpi-val" id="th-base-price">$0.00</span>
+              <span class="kpi-sub" id="th-price-change">0.0% מיום הזיהוי</span>
+            </div>
+            <div class="thesis-kpi">
+              <span class="kpi-lbl">טריגר פריצה מקורי (Pivot)</span>
+              <span class="kpi-val highlight-blue" id="th-base-pivot">$0.00</span>
+              <span class="kpi-sub" id="th-pivot-dist">מרחק נוכחי: --</span>
+            </div>
+            <div class="thesis-kpi">
+              <span class="kpi-lbl" id="th-stop-lbl">סטופ לוס פעיל (הגנה)</span>
+              <span class="kpi-val" id="th-base-stop" style="color: #f87171;">$0.00</span>
+              <span class="kpi-sub" id="th-stop-dist">הגנה מוחלטת מיום 1</span>
+            </div>
+            <div class="thesis-kpi">
+              <span class="kpi-lbl">התפתחות ציון סוכן-על</span>
+              <span class="kpi-val" id="th-score-evolution">0.0 ⬅️ 0.0</span>
+              <span class="kpi-sub" id="th-score-trend">יציב</span>
+            </div>
+          </div>
+
+          <div class="thesis-summary-bar">
+            <span class="th-bullet">📌</span>
+            <p id="th-summary-note">טוען ניתוח התקדמות תזה...</p>
+          </div>
+        </div>
+
+        <!-- Plain Language Master Summary Card -->
+        <div class="plain-summary-card" id="plain-summary-card">
+          <div class="summary-top">
+            <span class="summary-icon">💡</span>
+            <div class="summary-titles">
+              <span class="summary-badge">נימוק סוכן-העל במילים פשוטות</span>
+              <h4 id="summary-headline">למה ניתן הציון וההחלטה?</h4>
+            </div>
+          </div>
+          <p class="summary-text" id="summary-explanation">טוען הסבר...</p>
+          <div class="summary-bottom-line" id="summary-bottom-line"></div>
+        </div>
+
+        <!-- Investment Committee & Red Team Debate Card (One-Man Hedge Fund) -->
+        <div class="wealth-panel hidden" id="investment-committee-card" style="margin-bottom: 1.25rem; border-color: rgba(56,189,248,0.32);">
+          <div class="wealth-panel-header" style="margin-bottom: 0.9rem; padding-bottom: 0.75rem;">
+            <div class="wealth-panel-title">
+              <span style="font-size: 1.45rem;">🏛️</span>
+              <div>
+                <h2 style="font-size: 1.08rem;">פרוטוקול ועדת השקעות — קרן גידור של אדם אחד (Bull vs. Red Team)</h2>
+                <p class="wealth-panel-sub">עימות שקוף בין טיעוני השוורים, מתקפת הצוות האדום (סוכן #7), תרחיש Pre-Mortem והמוח הארגוני של היומן שלך</p>
+              </div>
+            </div>
+            <span class="sb-pill sb-base" id="ic-cio-badge" style="font-size: 0.82rem; padding: 0.35rem 0.75rem;">פסיקת CIO: טוען...</span>
+          </div>
+
+          <div class="alloc-advice-banner" id="ic-cio-rationale" style="margin-bottom: 0.9rem;"></div>
+
+          <div class="cf-tables-grid" style="margin-bottom: 0.85rem;">
+            <div class="cf-table-card" style="border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.05);">
+              <div class="cf-table-head">
+                <h3 style="color: #34d399;">🟢 תיק השוורים (Bull Case)</h3>
+              </div>
+              <ul id="ic-bull-list" style="list-style: none; display:flex; flex-direction:column; gap:0.45rem; font-size:0.83rem; color:#e2e8f0;"></ul>
+            </div>
+
+            <div class="cf-table-card" style="border-color: rgba(244,63,94,0.4); background: rgba(244,63,94,0.06);">
+              <div class="cf-table-head">
+                <h3 style="color: #fda4af;">🔴 מתקפת הצוות האדום (Red Team Bear Case)</h3>
+                <span class="sb-pill sb-neg" id="ic-rt-score">עמידות: --/10</span>
+              </div>
+              <ul id="ic-bear-list" style="list-style: none; display:flex; flex-direction:column; gap:0.45rem; font-size:0.83rem; color:#fecdd3;"></ul>
+            </div>
+          </div>
+
+          <div class="cf-tables-grid" style="margin-bottom: 0;">
+            <div class="cf-table-card" style="border-color: rgba(245,158,11,0.3);">
+              <div class="cf-table-head">
+                <h3 style="color: #fbbf24;">⚰️ ניתוח Pre-Mortem (איך הטרייד הזה עלול להיכשל?)</h3>
+              </div>
+              <ul id="ic-premortem-list" style="list-style: none; display:flex; flex-direction:column; gap:0.4rem; font-size:0.82rem; color:#cbd5e1;"></ul>
+            </div>
+
+            <div class="cf-table-card" style="border-color: rgba(56,189,248,0.35);">
+              <div class="cf-table-head">
+                <h3 style="color: #7dd3fc;">🧠 המוח הארגוני (זיכרון עסקאות עבר וקורלציה)</h3>
+              </div>
+              <div id="ic-memory-box" style="display:flex; flex-direction:column; gap:0.4rem; font-size:0.82rem; color:#cbd5e1;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Focused Catalysts & Network Buzz Card -->
+        <div class="news-catalysts-card" id="news-catalysts-card">
+          <div class="news-header">
+            <div class="news-title-area">
+              <span class="news-icon">📰</span>
+              <div>
+                <h4>עדכון ממוקד: קטליזטורים, חדשות וסנטימנט רשת (Focused Catalysts & Buzz)</h4>
+                <p class="news-subtitle">סריקה ממוקדת יומית של כותרות מהותיות ומניעי מחיר (ללא בזבוז API והצפת רעש)</p>
+              </div>
+            </div>
+            <span class="news-ticker-badge" id="news-ticker-badge">NVDA</span>
+          </div>
+          <div class="news-items-grid" id="news-items-grid">
+            <div class="news-loading-msg">טוען כותרות ממוקדות...</div>
+          </div>
+        </div>
+
+        <!-- Technical Snapshot Bar -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-title">עוגן SMA 150 (מיכוש) <span class="tooltip-q" tabindex="0" data-tip="ממוצע נע פשוט ל-150 יום. לפי שיטת מיכוש, כניסה ללונג מותרת אך ורק מעליו.">?</span></span>
+            <span class="metric-value" id="m-sma150">$0.00</span>
+            <span class="metric-sub" id="m-sma150-sub">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">ממוצעי 50 / 200</span>
+            <span class="metric-value" id="m-sma50-200">$0 / $0</span>
+            <span class="metric-sub" id="m-sma200-slope">שיפוע 200: --</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">10 / 20 EMA (קולמאגי)</span>
+            <span class="metric-value" id="m-ema10-20">$0 / $0</span>
+            <span class="metric-sub" id="m-ema-status">מומנטום קצר טווח</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">נפח יחסי (RVOL) <span class="tooltip-q" tabindex="0" data-tip="מחזור המסחר הנוכחי ביחס לממוצע 20 ימים מנורמל לשעת המסחר. >1.5x מאשר כניסה מוסדית.">?</span></span>
+            <span class="metric-value" id="m-rvol">0.0x</span>
+            <span class="metric-sub" id="m-rvol-status">רף נדרש: >1.5x</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">תנודתיות יומית (ATR / ADR) <span class="tooltip-q" tabindex="0" data-tip="ADR% מודד תנודתיות יומית באחוזים (קולמאגי מחפש 3%-8%), ו-RS Rating מדרג עוצמה מול SPY מ-1 עד 99.">?</span></span>
+            <span class="metric-value" id="m-atr">$0.00</span>
+            <span class="metric-sub" id="m-atr-pct">0.0% ביום</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">מרחק משיא 52 שבועות</span>
+            <span class="metric-value" id="m-high52">-0.0%</span>
+            <span class="metric-sub" id="m-high52-val">שיא: $0.00</span>
+          </div>
+        </div>
+
+        <!-- Interactive Chart & TradingView Section -->
+        <div class="chart-section-card">
+          <div class="chart-header">
+            <div class="chart-title-area">
+              <h3>📈 גרף רמות מסחר אינטראקטיבי & TradingView</h3>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="dot dot-blue"></span> כניסה מומלצת (Entry)</span>
+                <span class="legend-item"><span class="dot dot-red"></span> סטופ לוס קשיח (Stop)</span>
+                <span class="legend-item"><span class="dot dot-green"></span> יעדי רווח (TP1, TP2, TP3)</span>
+                <span class="legend-item"><span class="dot dot-orange"></span> עוגן SMA 150 (מיכוש)</span>
+                <span class="legend-item"><span class="dot dot-cyan"></span> SMA 50</span>
+              </div>
+            </div>
+            <div class="chart-mode-toggles">
+              <button class="chart-toggle-btn active" id="btn-chart-levels" onclick="switchChartMode('levels')">
+                🎯 גרף רמות חכמות (TradingView Engine)
+              </button>
+              <button class="chart-toggle-btn" id="btn-chart-tv" onclick="switchChartMode('tradingview')">
+                📺 ווידג'ט TradingView מלא
+              </button>
+            </div>
+          </div>
+
+          <!-- Dynamic Pattern Status Banner -->
+          <div class="pattern-status-banner" id="pattern-banner">
+            <div class="pattern-info">
+              <span class="pattern-pill">📐 תבנית מזוהה</span>
+              <strong id="pattern-title" class="pattern-name">--</strong>
+              <span id="pattern-status" class="pattern-status-pill">--</span>
+            </div>
+            <div class="pattern-levels-row">
+              <span>תקרה / Pivot: <strong id="pattern-res" style="color:#38bdf8;">$--</strong></span>
+              <span>רצפת בסיס: <strong id="pattern-sup" style="color:#f59e0b;">$--</strong></span>
+              <span>עומק התבנית: <strong id="pattern-depth">--%</strong></span>
+            </div>
+            <p id="pattern-desc" class="pattern-desc-text">--</p>
+          </div>
+
+          <div id="chart-levels-container" class="chart-box"></div>
+          <div id="chart-tv-container" class="chart-box hidden"></div>
+
+          <!-- Collapsible Chart Indicators Dictionary -->
+          <details class="ux-drawer">
+            <summary>📖 מילון מקרא הקווים על הגרף (מה המשמעות של כל קו?)</summary>
+            <div class="chart-dictionary-card">
+              <div class="dict-grid">
+                <div class="dict-item">
+                  <span class="dict-badge badge-pivot">🎯 טריגר פריצה (Pivot)</span>
+                  <p><strong>האם להיכנס עכשיו? לא!</strong> זוהי פקודת תנאי (Buy Stop). נכנסים רק אם וכאשר המניה חוצה קו זה כלפי מעלה במחזור גבוה (>1.5x). עד אז – ממתינים בסבלנות.</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-entry">🔵 מחיר כניסה (Entry)</span>
+                  <p>מחיר הביצוע המתוכנן לפקודת הקנייה (בפריצת ה-Pivot או במחיר הנוכחי אם הפריצה כבר בעיצומה).</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-stop">🔴 סטופ לוס קשיח (Stop)</span>
+                  <p>רמת ההגנה המוחלטת על ההון. אם המניה נוגעת בקו זה – הפוזיציה נסגרת אוטומטית בהפסד מוגבל מראש (מקסימום 4%–7%). לעולם לא מזיזים סטופ למטה!</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-tp1">🟢 יעד 1 (TP1)</span>
+                  <p><strong>תחנת הנעילה:</strong> הגעה ליעד זה מניבה רווח של 5%–8%. מוכרים מיד 1/3 מהכמות, ומעלים את הסטופ למחיר הכניסה (Breakeven) כדי להפוך את הטרייד לחופשי מסיכון.</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-tp2">🟢 יעד 2 (TP2)</span>
+                  <p><strong>יעד תבנית מדוד (בולקובסקי):</strong> מימוש של 1/3 נוסף ברווח מורחב (12%–18%) על פי עומק הבסיס.</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-tp3">🟢 יעד 3 (רץ / Runner)</span>
+                  <p><strong>רווח בלתי מוגבל:</strong> ה-1/3 הנותר רוכב על המגמה ללא יעד מחיר מוגדר, ונסגר רק כשהנר סוגר מתחת ל-EMA 20 או SMA 150.</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-micho">🟠 עוגן SMA 150 (מיכוש)</span>
+                  <p>עוגן המגמה הראשית. כל עוד המניה נסחרת מעליו – המגמה עולה ובריאה (Stage 2). שבירה וסגירה יומית מתחתיו = יציאה מוחלטת מהמניה.</p>
+                </div>
+                <div class="dict-item">
+                  <span class="dict-badge badge-support">🟡 רצפת תבנית (Support)</span>
+                  <p>הרצפה הטכנית שממנה נוצר הבסיס. אם המחיר שובר קו זה – התבנית נכשלה ונפסלת לחלוטין.</p>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Dual Timeframe Recommendations: Short vs Long Term -->
+        <div class="timeframes-container">
+          <div class="timeframe-card tf-short">
+            <div class="tf-header">
+              <div class="tf-title-box">
+                <span class="tf-icon">⚡</span>
+                <h4>מסלול סווינג ומומנטום מהיר (3 עד 15 ימים)</h4>
+              </div>
+              <span class="tf-badge" id="tf-short-badge">--</span>
+            </div>
+            <div class="tf-metrics-row">
+              <div class="tf-metric-item">
+                <span class="tf-m-label">טריגר פריצה:</span>
+                <span class="tf-m-val" id="tf-short-trigger" style="color: #38bdf8;">$--</span>
+              </div>
+              <div class="tf-metric-item">
+                <span class="tf-m-label">סטופ צמוד:</span>
+                <span class="tf-m-val" id="tf-short-stop" style="color: #f43f5e;">$--</span>
+              </div>
+              <div class="tf-metric-item">
+                <span class="tf-m-label">יעד ראשון (TP1):</span>
+                <span class="tf-m-val" id="tf-short-target" style="color: #10b981;">$--</span>
+              </div>
+            </div>
+            <p class="tf-desc" id="tf-short-desc">--</p>
+          </div>
+
+          <div class="timeframe-card tf-long">
+            <div class="tf-header">
+              <div class="tf-title-box">
+                <span class="tf-icon">💎</span>
+                <h4>מסלול השקעת מגמה מומנטומית (חודשים)</h4>
+              </div>
+              <span class="tf-badge" id="tf-long-badge">--</span>
+            </div>
+            <div class="tf-metrics-row">
+              <div class="tf-metric-item">
+                <span class="tf-m-label">עוגן תמיכה:</span>
+                <span class="tf-m-val" id="tf-long-anchor" style="color: #f59e0b;">$-- (SMA 150)</span>
+              </div>
+              <div class="tf-metric-item">
+                <span class="tf-m-label">סטופ מגמה:</span>
+                <span class="tf-m-val" style="color: #cbd5e1;">סגירה תחת 150</span>
+              </div>
+              <div class="tf-metric-item">
+                <span class="tf-m-label">יעד רכיבה:</span>
+                <span class="tf-m-val" id="tf-long-target" style="color: #34d399;">$--+</span>
+              </div>
+            </div>
+            <p class="tf-desc" id="tf-long-desc">--</p>
+          </div>
+        </div>
+
+        <!-- Monte Carlo Simulation (Time Machine) -->
+        <div class="monte-carlo-card" id="monte-carlo-card">
+          <div class="mc-header">
+            <div class="mc-title-area">
+              <span class="mc-icon">🎰</span>
+              <div>
+                <h4>מכונת הזמן: סימולציית מונטה קרלו (Time Machine - 2,500 Replays)</h4>
+                <p class="mc-subtitle">הרצת אלפי מסלולי סווינג עתידיים המבוססים על תנודתיות העבר של המניה לבדיקת הסתברות אמיתית</p>
+              </div>
+            </div>
+            <span class="mc-verdict-badge" id="mc-verdict-badge">טוען סימולציה...</span>
+          </div>
+          <div id="mc-active-content">
+            <div class="mc-stats-grid">
+              <div class="mc-stat-box box-win">
+                <span class="mc-stat-lbl">פגיעה ביעד (TP1) ראשון</span>
+                <span class="mc-stat-val" id="mc-win-pct">0.0%</span>
+                <span class="mc-stat-sub" id="mc-win-sub">הסתברות הגעה ליעד</span>
+              </div>
+              <div class="mc-stat-box box-stop">
+                <span class="mc-stat-lbl">פגיעה בסטופ לוס ראשון</span>
+                <span class="mc-stat-val" id="mc-stop-pct">0.0%</span>
+                <span class="mc-stat-sub">הסתברות שבירת סטופ</span>
+              </div>
+              <div class="mc-stat-box box-neither">
+                <span class="mc-stat-lbl">ללא הכרעה בתקופת הסווינג</span>
+                <span class="mc-stat-val" id="mc-neither-pct">0.0%</span>
+                <span class="mc-stat-sub">דשדוש פתוח בתום 15 ימים</span>
+              </div>
+              <div class="mc-stat-box box-expectancy">
+                <span class="mc-stat-lbl">תוחלת רווח מתמטית (Expectancy)</span>
+                <span class="mc-stat-val" id="mc-expectancy-r">+0.00 R</span>
+                <span class="mc-stat-sub">רווח נטו ממוצע ליחידת סיכון</span>
+              </div>
+            </div>
+            <div class="mc-summary-bar">
+              <span class="mc-bullet">📊</span>
+              <p id="mc-verdict-text">מחשב סימולציה...</p>
+            </div>
+          </div>
+          <div id="mc-skipped-content" class="mc-skipped-box hidden">
+            <span class="mc-skip-icon">🛡️</span>
+            <p id="mc-skipped-reason">חיסכון במשאבים: סימולציית מונטה קרלו (Time Machine) מופעלת רק על טריידים עם ציון איכות 6.5 ומעלה.</p>
+          </div>
+        </div>
+
+        <!-- Historical Strategy Backtest (2-Year Real Breakout Reliability) -->
+        <div class="monte-carlo-card" id="backtest-card" style="margin-top: 1.25rem;">
+          <div class="mc-header">
+            <div class="mc-title-area">
+              <span class="mc-icon">⏪</span>
+              <div>
+                <h4>בק-טסט היסטורי אמיתי: אמינות פריצות ב-2 השנים האחרונות (2Y Walk-Forward Backtest)</h4>
+                <p class="mc-subtitle">בדיקת כל הפעמים שבהן המניה ייצרה סטאפ פריצה זהה בעבר (Stage 2 + פריצת Pivot במחזור) – האם היא מכבדת פריצות או עושה מלכודות?</p>
+              </div>
+            </div>
+            <span class="mc-verdict-badge" id="bt-verdict-badge">מריץ Backtest...</span>
+          </div>
+          <div id="bt-active-content">
+            <div class="mc-stats-grid">
+              <div class="mc-stat-box box-win">
+                <span class="mc-stat-lbl">אחוז הצלחה היסטורי (Win Rate)</span>
+                <span class="mc-stat-val" id="bt-win-pct">0.0%</span>
+                <span class="mc-stat-sub" id="bt-wins-losses">0/0 פריצות מוצלחות</span>
+              </div>
+              <div class="mc-stat-box box-neither">
+                <span class="mc-stat-lbl">סה"כ אירועי פריצה שנבדקו</span>
+                <span class="mc-stat-val" id="bt-total-trades">0</span>
+                <span class="mc-stat-sub">ב-2 השנים האחרונות</span>
+              </div>
+              <div class="mc-stat-box box-expectancy">
+                <span class="mc-stat-lbl">תוחלת היסטורית לעסקה (Avg R)</span>
+                <span class="mc-stat-val" id="bt-avg-r">+0.00 R</span>
+                <span class="mc-stat-sub">יחידות רווח מול סיכון</span>
+              </div>
+              <div class="mc-stat-box box-win">
+                <span class="mc-stat-lbl">תשואה ממוצעת לפריצה</span>
+                <span class="mc-stat-val" id="bt-avg-pnl">+0.0%</span>
+                <span class="mc-stat-sub">בחלון 20 ימי מסחר</span>
+              </div>
+            </div>
+            <div class="mc-summary-bar">
+              <span class="mc-bullet">📜</span>
+              <p id="bt-summary-text">מנתח היסטוריית פריצות...</p>
+            </div>
+            <div id="bt-recent-trades-list" class="congress-trades-list" style="margin-top: 0.75rem;"></div>
+          </div>
+        </div>
+
+        <!-- Operational Trade Execution Plan -->
+        <div class="trade-plan-card">
+          <div class="plan-header">
+            <h3>🎯 תוכנית מסחר מדויקת ומחייבת (Operational Trade Plan)</h3>
+            <span class="plan-tag">ניהול סיכונים א-סימטרי</span>
+          </div>
+          
+          <div class="plan-grid">
+            <div class="plan-step step-entry">
+              <span class="step-label">נקודת כניסה (Entry Trigger)</span>
+              <span class="step-price" id="plan-entry">$0.00</span>
+              <span class="step-desc">בפריצת Pivot במחזור</span>
+            </div>
+
+            <div class="plan-step step-stop">
+              <span class="step-label">סטופ לוס קשיח (Stop Loss)</span>
+              <span class="step-price" id="plan-stop">$0.00</span>
+              <span class="step-desc" id="plan-risk">-0.0% סיכון לחשבון</span>
+            </div>
+
+            <div class="plan-step step-tp1">
+              <span class="step-label">יעד רווח 1 (TP1)</span>
+              <span class="step-price" id="plan-tp1">$0.00</span>
+              <span class="step-desc" id="plan-tp1-desc">+0.0% (מימוש 1/3 והעברה ל-BE)</span>
+            </div>
+
+            <div class="plan-step step-tp2">
+              <span class="step-label">יעד רווח 2 (TP2 - בולקובסקי)</span>
+              <span class="step-price" id="plan-tp2">$0.00</span>
+              <span class="step-desc" id="plan-tp2-desc">+0.0% (יעד מדוד)</span>
+            </div>
+
+            <div class="plan-step step-tp3">
+              <span class="step-label">יעד רווח 3 (TP3 - רץ מלא)</span>
+              <span class="step-price" id="plan-tp3">$0.00</span>
+              <span class="step-desc">רכיבה על 10/20 EMA</span>
+            </div>
+          </div>
+
+          <!-- Interactive Position Sizing & Budget Calculator -->
+          <div class="position-sizing-card" id="position-sizing-card">
+            <div class="sizing-header">
+              <div class="sizing-title-area">
+                <span class="sizing-icon">💼</span>
+                <div>
+                  <h4>מחשבון גודל פוזיציה ותקציב (Position Sizing & Capital Allocation)</h4>
+                  <p class="sizing-subtitle">חישוב כמות מניות וסכום סיכון מדויק לפי תקציב החשבון שלך</p>
+                </div>
+              </div>
+              <div class="budget-inputs-row">
+                <div class="budget-input-group">
+                  <label for="input-account-size">קופת מסחר ($):</label>
+                  <input type="number" id="input-account-size" value="40000" step="1000" min="500" onchange="recalculateBudget()">
+                </div>
+                <div class="budget-input-group">
+                  <label for="input-risk-pct">סיכון מירבי (%):</label>
+                  <input type="number" id="input-risk-pct" value="1.75" step="0.25" min="0.1" max="5.0" onchange="recalculateBudget()">
+                </div>
+                <div class="budget-input-group">
+                  <label for="input-commission">עמלת פעולה ($):</label>
+                  <input type="number" id="input-commission" value="8" step="1" min="0" max="50" onchange="recalculateBudget()">
+                </div>
+                <div class="budget-input-group">
+                  <label for="input-tax-pct">מס (%):</label>
+                  <input type="number" id="input-tax-pct" value="25" step="1" min="0" max="50" onchange="recalculateBudget()">
+                </div>
+              </div>
+            </div>
+            <div class="sizing-kpis-grid">
+              <div class="sizing-kpi">
+                <span class="sz-lbl">כמות מניות לקנייה</span>
+                <span class="sz-val highlight-green" id="sz-shares">-- מניות</span>
+                <span class="sz-sub" id="sz-pos-val">שווי פוזיציה: $0.00</span>
+              </div>
+              <div class="sizing-kpi">
+                <span class="sz-lbl">חשיפה ועלויות ביצוע</span>
+                <span class="sz-val" id="sz-portfolio-pct">0.0%</span>
+                <span class="sz-sub" id="sz-fees-tax">עמלות: $16 | מס: $0</span>
+              </div>
+              <div class="sizing-kpi">
+                <span class="sz-lbl">סיכון כספי בסטופ (נטו) <span class="tooltip-q" tabindex="0" data-tip="כולל הפסד על המניות בתוספת עמלת קנייה + מכירה בסטופ ($16).">?</span></span>
+                <span class="sz-val highlight-red" id="sz-risk-dollars">$0.00</span>
+                <span class="sz-sub" id="sz-risk-sub">כולל $16 עמלות קנייה ומכירה</span>
+              </div>
+              <div class="sizing-kpi">
+                <span class="sz-lbl">רווח נטו בכיס (TP1 / TP2) <span class="tooltip-q" tabindex="0" data-tip="רווח אמיתי בכיס לאחר ניכוי עמלות קנייה/מכירה ו-25% מס רווחי הון במקור.">?</span></span>
+                <span class="sz-val highlight-emerald" id="sz-net-tp2">+$0.00</span>
+                <span class="sz-sub" id="sz-rr-ratio">יחס נטו אחרי מס: 1:1.5</span>
+              </div>
+            </div>
+            <div class="sizing-summary-box">
+              <span class="sz-bullet">💡</span>
+              <p id="sz-summary-text">מחשב גודל פוזיציה...</p>
+            </div>
+            <div class="sizing-summary-box" style="margin-top: 0.5rem; border-color: rgba(56,189,248,0.28); background: rgba(56,189,248,0.06);">
+              <span class="sz-bullet">⚙️</span>
+              <p id="sz-exec-strategy">אסטרטגיית מימוש אופטימלית לעמלות: טוען...</p>
+            </div>
+          </div>
+
+          <!-- Collapsible Institutional Position Management Strategy -->
+          <details class="ux-drawer">
+            <summary>🏛️ אסטרטגיית 4 השלבים לכניסה ומימוש (Pyramiding & Scale-Out)</summary>
+            <div class="strategy-pyramid-card">
+              <div class="strat-steps-grid">
+                <div class="strat-step">
+                  <div class="step-badge-num">שלב 1</div>
+                  <h5>כניסה ראשונית (Base Position - 50%)</h5>
+                  <p>רוכשים <strong>50%</strong> מגודל הפוזיציה המתוכנן <strong>בדיוק בפריצת מחיר ה-Pivot</strong>, ורק בתנאי שנפח המסחר RVOL מעל 1.5x. (לא קונים 100% מיד, כדי להקטין בחצי את הסיכון במקרה של מלכודת פריצה / Shakeout).</p>
+                </div>
+                <div class="strat-step">
+                  <div class="step-badge-num">שלב 2</div>
+                  <h5>פירמידה / חיזוק (+30% עד 50%)</h5>
+                  <p>מוסיפים עוד <strong>30%–50%</strong> לפוזיציה רק לאחר שהמניה עולה <strong>+1.5% עד +2.5%</strong> מעל מחיר הפריצה ומאשרת עוצמה. <em>כלל ברזל: לעולם לא מוסיפים למניה שיורדת, ולעולם לא רודפים אחרי מניה שברחה מעל 5%!</em></p>
+                </div>
+                <div class="strat-step">
+                  <div class="step-badge-num">שלב 3</div>
+                  <h5>נעילת רווח ו-Breakeven</h5>
+                  <p>בהגעה ליעד <strong>TP1</strong> (רווח ראשון של 5%–8%) <strong>מוכרים 1/3 מהכמות</strong> (הרווח מכסה את כל הסיכון הראשוני) ומיד <strong>מעלים את הסטופ לוס למחיר הכניסה</strong>. מהרגע הזה הטרייד הופך ל-Free Trade ללא שום סיכון הון!</p>
+                </div>
+                <div class="strat-step">
+                  <div class="step-badge-num">שלב 4</div>
+                  <h5>מימוש מדוד ורכיבה (Runner)</h5>
+                  <p>ביעד <strong>TP2</strong> מוכרים 1/3 נוסף. את ה-<strong>1/3 הנותר (הרץ)</strong> מניחים לרכוב במגמה ללא יעד תקרה – מנהלים אותו בסטופ נגרר (Trailing) על ממוצע 20 EMA (בסווינג) או 150 SMA (במגמה לפי מיכוש).</p>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="alternative-exits-box">
+            <h4>🚪 נקודות יציאה אלטרנטיביות מחוץ לסטופ (שבירת מומנטום / זמן):</h4>
+            <ul id="plan-alt-exits" class="alt-exits-list">
+              <!-- Dynamically populated -->
+            </ul>
+          </div>
+        </div>
+
+        <!-- Specialist Agents Breakdown -->
+        <div class="agents-section-header">
+          <h3>🔍 פירוט ממצאי הסוכנים המומחים (Specialist Agents Breakdown)</h3>
+          <p>כל סוכן מייצג מתודולוגיית מסחר עצמאית ומדורג בציון אישי</p>
+        </div>
+
+        <div class="agents-grid" id="agents-grid">
+          <!-- Dynamically populated agents -->
+        </div>
+
+        <!-- Congress, Corporate Insiders & SEC 13F Super-Investor Copycat Tracker -->
+        <div class="congress-card" id="congress-card">
+          <div class="congress-header">
+            <div class="congress-title-area">
+              <span class="congress-icon">🏛️</span>
+              <div>
+                <h4>מודיעין כסף חכם: קונגרס (PTR), בעלי עניין (Form 4) וקרנות גידור (SEC 13F Copycat)</h4>
+                <p class="congress-subtitle">מעקב משולב אחר פוליטיקאים בארה״ב, הנהלת החברה ומשקיעי-על מוסדיים (דרוקנמילר, באפט, אקמן, טפר, קוטו)</p>
+              </div>
+            </div>
+            <span class="congress-badge" id="congress-badge">ללא עסקאות חריגות</span>
+          </div>
+          <p class="congress-summary" id="congress-summary">טוען דיווחי כסף חכם...</p>
+          <div id="inst-13f-container" style="margin-bottom: 0.85rem;"></div>
+          <div class="congress-trades-list" id="congress-trades-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: COMPLETE GROUNDED KNOWLEDGE BASE (ספריית חוקי המסחר והספרים המלאה) -->
+    <section id="tab-frameworks" class="tab-content">
+      <div class="frameworks-container">
+        <div class="framework-sidebar">
+          <h3>📚 ספריית חוקי המסחר והמחקר המלאה</h3>
+          <p class="sidebar-subtitle">חומרים מקוריים, ספרי אלופים ומחקרים אקדמיים</p>
+          <div id="frameworks-list" class="frameworks-list">
+            <!-- Dynamically populated all documents -->
+          </div>
+        </div>
+        <div class="framework-content-area">
+          <div class="viewer-header">
+            <span id="current-doc-title" class="doc-title-badge">בחר מסמך לקריאה</span>
+          </div>
+          <pre id="framework-markdown-viewer" class="markdown-viewer">טוען את ספריית הידע...</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="footer-content">
+      <p>Trading Matrix Pro • מבוסס על ספרי מארק מינרוויני, תומס בולקובסקי, מחקרי MIT / NBER, שיטת מיכוש וקריסטיאן קולמאגי</p>
+    </div>
+  </footer>
+
+  <!-- Modal 1: In-App AI Configuration -->
+  <div id="ai-settings-modal" class="tm-modal-overlay hidden" onclick="if(event.target===this)closeAISettingsModal()">
+    <div class="tm-modal-card" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+      <div class="tm-modal-header">
+        <h3 id="ai-modal-title">🤖 הגדרות מנוע AI (Bring Your Own AI)</h3>
+        <button type="button" class="tm-modal-close" onclick="closeAISettingsModal()">✕</button>
+      </div>
+      <p class="tm-modal-subtitle">
+        המערכת פועלת ב-100% עצמאית ובחינם באמצעות 7 הסוכנים הכמותיים. ניתן לחבר מפתח AI אישי לחוות דעת שנייה של יו״ר ועדת ההשקעות.
+      </p>
+      <div class="tm-form-group">
+        <label for="ai-provider-select">ספק מודל:</label>
+        <select id="ai-provider-select" class="tm-input" onchange="onAIProviderChange()">
+          <option value="none">⚡ ללא AI חיצוני (מנוע מתמטי מובנה — 100% חינם)</option>
+          <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
+          <option value="anthropic">Anthropic Claude (Claude Sonnet)</option>
+          <option value="gemini">Google Gemini (Gemini Flash / Pro)</option>
+          <option value="ollama">Ollama מקומי (חינם על המחשב שלך)</option>
+        </select>
+      </div>
+      <div id="ai-key-group" class="tm-form-group hidden">
+        <label for="ai-api-key-input" id="ai-key-label">מפתח API:</label>
+        <input type="password" id="ai-api-key-input" class="tm-input" dir="ltr" placeholder="sk-..." autocomplete="off">
+        <small id="ai-key-saved-hint" class="tm-hint"></small>
+      </div>
+      <div id="ai-ollama-group" class="tm-form-group hidden">
+        <label for="ai-ollama-url-input">כתובת שרת Ollama מקומי:</label>
+        <input type="text" id="ai-ollama-url-input" class="tm-input" dir="ltr" value="http://localhost:11434">
+      </div>
+      <div id="ai-model-group" class="tm-form-group hidden">
+        <label for="ai-model-name-input">שם מודל (אופציונלי — השאר ריק לברירת מחדל):</label>
+        <input type="text" id="ai-model-name-input" class="tm-input" dir="ltr" placeholder="gpt-4o-mini / claude-3-5-sonnet-latest / gemini-1.5-flash">
+      </div>
+      <div class="tm-modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeAISettingsModal()">ביטול</button>
+        <button type="button" class="btn-primary" onclick="saveAISettingsForm()">💾 שמור הגדרות</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Edit Locked Thesis Levels (Replaces window.prompt for WebView compatibility) -->
+  <div id="thesis-levels-modal" class="tm-modal-overlay hidden" onclick="if(event.target===this)closeThesisLevelsModal()">
+    <div class="tm-modal-card" role="dialog" aria-modal="true">
+      <div class="tm-modal-header">
+        <h3 id="thesis-levels-modal-title">✏️ עריכת ונעילת שערי תזה</h3>
+        <button type="button" class="tm-modal-close" onclick="closeThesisLevelsModal()">✕</button>
+      </div>
+      <p class="tm-modal-subtitle">נעל את שער הכניסה (Buy Stop / Pivot) ושער הסטופ-לוס שהזנת בברוקר או ב-TradingView:</p>
+      <div class="tm-form-group">
+        <label for="modal-thesis-pivot">שער טריגר / כניסה נעול ($):</label>
+        <input type="number" step="0.01" min="0.01" id="modal-thesis-pivot" class="tm-input" dir="ltr">
+      </div>
+      <div class="tm-form-group">
+        <label for="modal-thesis-stop">שער סטופ-לוס נעול ($):</label>
+        <input type="number" step="0.01" min="0.01" id="modal-thesis-stop" class="tm-input" dir="ltr">
+      </div>
+      <div class="tm-modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeThesisLevelsModal()">ביטול</button>
+        <button type="button" class="btn-primary" onclick="submitThesisLevelsModal()">🔒 נעל שערים</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Confirm Thesis Reset (Replaces window.confirm for WebView compatibility) -->
+  <div id="confirm-action-modal" class="tm-modal-overlay hidden" onclick="if(event.target===this)closeConfirmActionModal()">
+    <div class="tm-modal-card" role="dialog" aria-modal="true">
+      <div class="tm-modal-header">
+        <h3 id="confirm-modal-title">🔄 אישור ניתוח מאפס</h3>
+        <button type="button" class="tm-modal-close" onclick="closeConfirmActionModal()">✕</button>
+      </div>
+      <p id="confirm-modal-message" class="tm-modal-subtitle"></p>
+      <div class="tm-modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeConfirmActionModal()">ביטול</button>
+        <button type="button" class="btn-primary" id="confirm-modal-ok-btn">🔄 בצע ניתוח מאפס</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="app.js?v=v30"></script>
+</body>
+</html>
