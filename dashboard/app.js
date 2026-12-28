@@ -214,6 +214,8 @@ function switchTab(tabId) {
     loadPostmortemDashboard();
   } else if (tabId === "frameworks" && !frameworksData) {
     fetchFrameworks();
+  } else if (tabId === "portfolio-ytd" && typeof window.initPortfolioYtdTab === "function") {
+    window.initPortfolioYtdTab();
   }
 }
 
@@ -2564,10 +2566,13 @@ async function resetTickerThesis(symbol, ev) {
   if (!sym) return;
 
   const modal = document.getElementById("confirm-action-modal");
+  const titleEl = document.getElementById("confirm-modal-title");
   const msgEl = document.getElementById("confirm-modal-message");
   const okBtn = document.getElementById("confirm-modal-ok-btn");
   if (!modal || !msgEl || !okBtn) return;
 
+  if (titleEl) titleEl.textContent = "🔄 אישור ניתוח מאפס";
+  okBtn.textContent = "🔄 בצע ניתוח מאפס";
   msgEl.textContent = `האם לאפס את הזיכרון ולבצע 'ניתוח מאפס' עבור ${sym} לפי המחיר והבסיס העדכניים של היום?`;
   _pendingConfirmCallback = async () => {
     closeConfirmActionModal();

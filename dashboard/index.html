@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=v30">
+  <link rel="stylesheet" href="portfolio_ytd.css?v=v1">
   <script src="sortable.min.js?v=v15"></script>
   <script src="lightweight-charts.standalone.production.js"></script>
   <script>window.LightweightCharts || document.write('<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"><\/script>');</script>
@@ -36,6 +37,9 @@
         </button>
         <button id="tab-btn-frameworks" class="tab-btn" onclick="switchTab('frameworks')">
           <span class="icon">📚</span> ספריית חוקי המסחר
+        </button>
+        <button id="tab-btn-portfolio-ytd" class="tab-btn" onclick="switchTab('portfolio-ytd')">
+          <span class="icon">🏦</span> פיוס בנק ויומן YTD
         </button>
       </nav>
       <div class="header-right-controls">
@@ -909,6 +913,11 @@
         </div>
       </div>
     </section>
+
+    <!-- TAB 5: PORTFOLIO YTD PERFORMANCE, BANK RECONCILIATION & FIFO TRADE JOURNAL -->
+    <section id="tab-portfolio-ytd" class="tab-content">
+      <div id="pytd-root"></div>
+    </section>
   </main>
 
   <footer class="app-footer">
@@ -997,5 +1006,6 @@
 
   <div id="toast-container" class="toast-container"></div>
   <script src="app.js?v=v30"></script>
+  <script src="portfolio_ytd.js?v=v1"></script>
 </body>
 </html>

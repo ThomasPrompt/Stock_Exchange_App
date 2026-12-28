@@ -30,6 +30,9 @@ hiddenimports = [
     "scanner",
     "thesis_tracker",
     "trade_postmortem",
+    "portfolio_ytd_engine",
+    "portfolio_ytd_store",
+    "portfolio_ytd_api",
     "dashboard.server",
 ]
 
@@ -60,7 +63,7 @@ for pkg in ("tzdata", "certifi"):
     except Exception:
         pass
 
-for full_pkg in ("webview", "yfinance", "curl_cffi"):
+for full_pkg in ("webview", "yfinance", "curl_cffi", "openpyxl"):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(full_pkg)
         datas += pkg_datas

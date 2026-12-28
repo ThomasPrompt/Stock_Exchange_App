@@ -436,6 +436,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             )
             return
 
+        if path.startswith("/api/portfolio-ytd/"):
+            from portfolio_ytd_api import handle_portfolio_ytd_get
+            handle_portfolio_ytd_get(self, path, query)
+            return
+
         if path == "/api/analyze":
             ticker = query.get("ticker", ["NVDA"])[0].upper()
             force = query.get("refresh", ["false"])[0].lower() == "true"
@@ -619,6 +624,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
+
+        if path.startswith("/api/portfolio-ytd/"):
+            from portfolio_ytd_api import handle_portfolio_ytd_post
+            handle_portfolio_ytd_post(self, path)
+            return
 
         if path == "/api/ai/config":
             content_length = int(self.headers.get('Content-Length', 0))

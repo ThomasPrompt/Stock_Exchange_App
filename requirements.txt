@@ -5,3 +5,4 @@ numpy>=1.24.0
 tzdata>=2024.1
 certifi>=2024.2.2
 pywebview>=5.1
+openpyxl>=3.1.2

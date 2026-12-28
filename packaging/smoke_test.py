@@ -149,12 +149,31 @@ def main() -> int:
                 fw = json.loads(r.read().decode("utf-8"))
                 assert len(fw) >= 7, f"Expected >=7 framework docs, got {len(fw)}"
 
-            # 5. Dashboard HTML UI
+            # 5. Dashboard HTML UI & New Portfolio YTD Endpoints
             with urllib.request.urlopen(f"{base}/", timeout=5) as r:
                 assert r.status == 200
                 html = r.read().decode("utf-8")
                 assert "TRADING MATRIX" in html
                 assert "ai-settings-modal" in html
+                assert "tab-portfolio-ytd" in html
+
+            with urllib.request.urlopen(f"{base}/api/portfolio-ytd/state", timeout=5) as r:
+                assert r.status == 200
+                pytd_init = json.loads(r.read().decode("utf-8"))
+                assert pytd_init["success"] is True
+                assert pytd_init["report"]["is_empty"] is True
+
+            demo_req = urllib.request.Request(
+                f"{base}/api/portfolio-ytd/demo",
+                data=json.dumps({"enabled": True}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(demo_req, timeout=5) as r:
+                assert r.status == 200
+                pytd_demo = json.loads(r.read().decode("utf-8"))
+                assert pytd_demo["report"]["is_demo"] is True
+                assert len(pytd_demo["report"]["lessons"]) == 3
         finally:
             httpd.shutdown()
             httpd.server_close()
