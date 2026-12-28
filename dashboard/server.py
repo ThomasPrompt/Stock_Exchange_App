@@ -410,6 +410,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
 
+    def end_headers(self):
+        # Prevent stale JS/CSS caching across desktop app upgrades in persistent WebView2 storage
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def log_message(self, format, *args):
         """Route HTTP server logs safely to rotating file logger (safe when sys.stderr is None)."""
         try:

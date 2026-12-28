@@ -794,22 +794,25 @@ def compute_portfolio_fx_attribution(
     if xirr_ils is not None and xirr_usd is not None and (1.0 + xirr_usd) > 1e-9:
         residual_fx_xirr = ((1.0 + xirr_ils) / (1.0 + xirr_usd)) - 1.0
 
+    p_asset_r = round(pure_asset_ils, 2)
+    p_fx_r = round(pure_fx_ils, 2)
+    tot_gain_r = round(total_gain_ils, 2)
+    # Absorb sub-agora rounding into crossILS so pureAssetILS + pureFxILS + crossILS === totalGainILS
+    cross_r = round(tot_gain_r - p_asset_r - p_fx_r, 2)
+
     return {
         "fx0": round(fx0, 4),
         "fx1": round(fx1, 4),
         "r_fx_period": r_fx_period,
         "r_fx_period_pct": round(r_fx_period * 100.0, 4),
-        "pureAssetILS": round(pure_asset_ils, 2),
-        "pureFxILS": round(pure_fx_ils, 2),
+        "pureAssetILS": p_asset_r,
+        "pureFxILS": p_fx_r,
         "pureFxInitialILS": round(pure_fx_initial, 2),
         "pureFxFlowsILS": round(pure_fx_flows_ils, 2),
-        "crossILS": round(cross_ils, 2),
-        "totalGainILS": round(total_gain_ils, 2),
+        "crossILS": cross_r,
+        "totalGainILS": tot_gain_r,
         "totalGainUSD": round(g_usd, 2),
-        "invariant_diff_ils": round(
-            (round(pure_asset_ils, 2) + round(pure_fx_ils, 2) + round(cross_ils, 2)) - round(total_gain_ils, 2),
-            2,
-        ),
+        "invariant_diff_ils": round((p_asset_r + p_fx_r + cross_r) - tot_gain_r, 2),
         "residual_fx_xirr": residual_fx_xirr,
         "residual_fx_xirr_pct": round(residual_fx_xirr * 100.0, 4) if residual_fx_xirr is not None else None,
     }

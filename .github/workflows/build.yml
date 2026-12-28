@@ -36,6 +36,19 @@ jobs:
             choco install innosetup --no-progress -y
           }
 
+      - name: Validate Frontend JavaScript Syntax (node --check)
+        shell: pwsh
+        run: |
+          $jsFiles = Get-ChildItem -Path "dashboard\*.js"
+          if (-not $jsFiles) { throw "No JS files found in dashboard/" }
+          foreach ($f in $jsFiles) {
+            Write-Host "Checking JS syntax: $($f.FullName)"
+            node --check $f.FullName
+            if ($LASTEXITCODE -ne 0) {
+              throw "JavaScript syntax check failed for $($f.Name)"
+            }
+          }
+
       - name: Install dependencies & run pytest + cross-platform smoke tests
         shell: pwsh
         run: |
@@ -95,6 +108,13 @@ jobs:
       - name: Install create-dmg
         run: |
           brew install create-dmg || true
+
+      - name: Validate Frontend JavaScript Syntax (node --check)
+        run: |
+          for js_file in dashboard/*.js; do
+            echo "Checking JS syntax: $js_file"
+            node --check "$js_file"
+          done
 
       - name: Build & Smoke-Test macOS .app and .dmg (${{ matrix.label }})
         env:

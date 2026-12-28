@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -85,12 +86,28 @@ def _verify_windowed_null_streams_simulation() -> None:
     print("  [PASS] 0. Windowed-mode (sys.stdout=None / sys.stderr=None / sys.stdin=None) verified")
 
 
+def _verify_frontend_js_syntax() -> None:
+    """Validate all dashboard/*.js files via `node --check` when Node.js is available."""
+    node_bin = shutil.which("node")
+    dash_dir = os.path.join(ROOT_DIR, "dashboard")
+    js_files = sorted(f for f in os.listdir(dash_dir) if f.endswith(".js"))
+    assert js_files, "No .js files found in dashboard/"
+    if node_bin:
+        for fname in js_files:
+            fpath = os.path.join(dash_dir, fname)
+            subprocess.run([node_bin, "--check", fpath], check=True)
+        print(f"  [PASS] JS syntax verified via node --check ({len(js_files)} files)")
+    else:
+        print(f"  [INFO] node not on PATH; found {len(js_files)} JS files")
+
+
 def main() -> int:
     tmp_user_dir = tempfile.mkdtemp(prefix="tm_pro_smoke_")
     os.environ["TRADING_MATRIX_DATA_DIR"] = tmp_user_dir
 
     try:
-        print("=== [Smoke 0/3] Simulating PyInstaller Windowed Mode (Null Streams) ===")
+        print("=== [Smoke 0/4] Validating Frontend JS & Simulating Windowed Null Streams ===")
+        _verify_frontend_js_syntax()
         _verify_windowed_null_streams_simulation()
 
         print("=== [Smoke 1/3] Running Quantitative & Concurrency Integrity Tests ===")

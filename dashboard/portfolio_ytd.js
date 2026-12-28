@@ -54,7 +54,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function fmtILS(val, signed = false) {
@@ -126,7 +127,7 @@
     const res = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, _periodStart: p.start, _periodEnd: p.end }),
+      body: JSON.stringify(Object.assign({}, payload, { _periodStart: p.start, _periodEnd: p.end })),
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
@@ -610,7 +611,7 @@
                 <p class="pytd-lesson-body" style="margin-top:0.4rem;">${escHtml(les.body_he)}</p>
               </div>
               <div>
-                <button type="button" class="pytd-btn pytd-btn-sm" onclick='window.PYTD_filterByLesson(${JSON.stringify(les.trade_ids || [])}, ${JSON.stringify(les.title_he || "")})'>
+                <button type="button" class="pytd-btn pytd-btn-sm" onclick="window.PYTD_filterByLessonIdx(${idx})">
                   🔍 סנן ${les.trade_ids ? les.trade_ids.length : 0} עסקאות קשורות בטבלה
                 </button>
               </div>
@@ -964,7 +965,7 @@
           <div class="pytd-card-header">
             <div>
               <h3>📸 צילומי שווי תיק (Snapshots ללא תלות בציטוט חי)</h3>
-              <p class="pytd-card-subtitle">הזן שווי כולל (`PORTFOLIO`) או שווי לפי נייר לתחילת/סוף תקופה ותאריכי הפקדה</p>
+              <p class="pytd-card-subtitle">הזן שווי כולל (<code>PORTFOLIO</code>) או שווי לפי נייר לתחילת/סוף תקופה ותאריכי הפקדה</p>
             </div>
           </div>
           <div class="pytd-bank-grid">
@@ -1337,6 +1338,13 @@
     PYTD.lessonFilterIds = tradeIds || [];
     PYTD.lessonFilterTitle = title || "";
     renderAll();
+  };
+
+  window.PYTD_filterByLessonIdx = function (idx) {
+    const lessons = (PYTD.report && PYTD.report.lessons) || [];
+    const les = lessons[idx];
+    if (!les) return;
+    window.PYTD_filterByLesson(les.trade_ids || [], les.title_he || "");
   };
 
   window.PYTD_onTradeSearch = function (val) {
