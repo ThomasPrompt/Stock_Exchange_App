@@ -2,19 +2,56 @@ name: Build Cross-Platform Installers
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
     tags:
       - "v*"
-  pull_request:
-    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  checks:
+    name: Fast Validation (JS Syntax & Pytest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate JavaScript syntax across project (node --check)
+        run: |
+          mapfile -t js_files < <(find . -type f -name "*.js" -not -path "./.git/*" -not -path "./.venv/*" -not -path "./.build-venv/*" | sort)
+          if [ "${#js_files[@]}" -eq 0 ]; then
+            echo "ERROR: No .js files found in repository."
+            exit 1
+          fi
+          for js_file in "${js_files[@]}"; do
+            echo "Checking JS syntax: $js_file"
+            node --check "$js_file"
+          done
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies & pytest
+        run: |
+          python -m pip install --upgrade pip wheel
+          python -m pip install -r requirements.txt "pytest>=8.0.0"
+
+      - name: Run pytest & smoke checks
+        run: |
+          pytest -v -k "not test_6_live_full_watchlist_coherence"
+          python packaging/smoke_test.py
+
   build-windows:
     name: Windows Installer (.exe x64)
+    needs: checks
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
 
     steps:
@@ -76,6 +113,8 @@ jobs:
 
   build-macos:
     name: macOS Installer (.dmg ${{ matrix.label }})
+    needs: checks
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -142,7 +181,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-windows, build-macos]
+    needs: [checks, build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
